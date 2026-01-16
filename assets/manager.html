@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="x-poe-datastore-behavior" content="local_only">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://code.jquery.com https://unpkg.com https://d3js.org https://threejs.org https://cdn.plot.ly https://stackpath.bootstrapcdn.com https://maps.googleapis.com https://cdn.tailwindcss.com https://ajax.googleapis.com https://kit.fontawesome.com https://cdn.datatables.net https://maxcdn.bootstrapcdn.com https://code.highcharts.com https://tako-static-assets-production.s3.amazonaws.com https://www.youtube.com https://fonts.googleapis.com https://fonts.gstatic.com https://pfst.cf2.poecdn.net https://puc.poecdn.net https://i.imgur.com https://wikimedia.org https://*.icons8.com https://*.giphy.com https://picsum.photos https://images.unsplash.com; frame-src 'self' https://www.youtube.com https://trytako.com; child-src 'self'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests; block-all-mixed-content;">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <meta charset="UTF-8">
+    <!-- Вьюпорт для iPhone/iPad: без масштабирования, учитываем safe-area -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Flight Journal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-3.1.1.min.js"></script>
+    <script>
+        window.FontAwesomeConfig = { autoReplaceSvg: 'nest' };
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: '#0B0F19',
+                        card: 'rgba(30, 41, 59, 0.7)',
+                        primary: '#6366f1', // Indigo
+                        accent: '#3b82f6', // Blue
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+            color: white;
+            -webkit-tap-highlight-color: transparent;
+            margin: 0;
+            padding: 0;
+        }
+        ::-webkit-scrollbar { display: none; }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+        }
+        .glass-card {
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+        .input-field {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+        .input-field:focus {
+            border-color: #6366f1;
+            outline: none;
+        }
+        /* Safe area для iPhone/iPad */
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 20px); }
+        .safe-top { padding-top: env(safe-area-inset-top, 20px); }
+
+        /* iPhone / iPad контейнер */
+        /* База: мобильный (iPhone) – максимум ~430px */
+        #app-container {
+            max-width: 430px;
+            height: 100vh;
+        }
+
+        /* iPad / планшеты: шире контейнер, больше «десктоп‑лайк» */
+        @media (min-width: 768px) {
+            body {
+                display: flex;
+                justify-content: center;
+                align-items: stretch;
+            }
+            #app-container {
+                max-width: 834px; /* портрет iPad */
+                height: 100vh;
+                border-radius: 24px;
+                overflow: hidden;
+                box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+                margin: env(safe-area-inset-top, 16px) auto env(safe-area-inset-bottom, 16px) auto;
+            }
+        }
+        @media (min-width: 1024px) {
+            #app-container {
+                max-width: 1024px; /* iPad Pro / ландшафт */
+            }
+        }
+
+        /* iPad: контент в две колонки (где уместно) */
+        @media (min-width: 768px) {
+            /* Trips / Stories: сетка карточек */
+            #view-trips > #trips-list,
+            #view-trips > .space-y-4,
+            #view-stories > #stories-list {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 1rem;
+            }
+            #view-trips > .glass-card:first-child,
+            #view-trips > .glass-card:nth-child(2) {
+                grid-column: span 2 / span 2; /* демо‑карты на всю ширину */
+            }
+            #view-trips > .space-y-4 > * {
+                margin-bottom: 0 !important;
+            }
+
+            #view-stories > .glass-card {
+                grid-column: span 1 / span 1;
+            }
+
+            /* Модалки на iPad – чуть ниже и шире, «sheet» по центру */
+            .modal-sheet {
+                align-items: center;
+                justify-content: center;
+            }
+            .modal-sheet-inner {
+                height: auto !important;
+                max-height: 90vh;
+                max-width: 640px;
+                border-radius: 24px !important;
+            }
+        }
+
+        /* Плавное появление модалок */
+        @keyframes slide-up {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slide-up 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex justify-center bg-black overflow-hidden">
+
+<!-- iPhone / iPad Container -->
+<div id="app-container" class="relative w-full bg-dark overflow-hidden shadow-2xl flex flex-col">
+
+    <!-- Ambient Background Effects -->
+    <div class="absolute top-0 left-0 w-full h-[400px] bg-gradient-to-b from-indigo-900/30 to-transparent pointer-events-none z-0"></div>
+    <div class="absolute -top-20 -right-20 w-64 h-64 bg-blue-600/20 rounded-full blur-[80px] pointer-events-none z-0"></div>
+
+    <!-- Header -->
+    <header id="header" class="relative z-20 px-6 pt-12 pb-4 flex justify-between items-center glass-panel border-b-0 border-white/5 safe-top">
+        <h1 id="page-title" class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">Trips</h1>
+        <button id="add-btn" onclick="openAddModal()" class="w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30 transition-all active:scale-95">
+            <i class="fa-solid fa-plus"></i>
+        </button>
+    </header>
+
+    <!-- Main Content Area -->
+    <main id="main-content" class="flex-1 overflow-y-auto relative z-10 pb-24 scroll-smooth">
+
+        <!-- View: Trips -->
+        <div id="view-trips" class="p-5 space-y-4 min-h-full">
+            <!-- Static demo cards -->
+            <div class="glass-card rounded-2xl p-5 relative overflow-hidden group">
+                <div class="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                    <i class="fa-solid fa-plane-departure text-6xl text-white"></i>
+                </div>
+                <div class="flex justify-between items-start mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center text-indigo-400">
+                            <i class="fa-solid fa-plane"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-lg">Emirates</h3>
+                            <p class="text-xs text-gray-400">Oct 24, 2024</p>
+                        </div>
+                    </div>
+                    <div class="flex text-yellow-400 text-xs gap-0.5">
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between mt-4 px-2">
+                    <div class="text-center">
+                        <div class="text-2xl font-bold tracking-wider">DXB</div>
+                        <div class="text-[10px] text-gray-400 uppercase tracking-widest mt-1">Dubai</div>
+                    </div>
+                    <div class="flex-1 px-4 flex flex-col items-center">
+                        <div class="w-full h-[1px] bg-gradient-to-r from-transparent via-gray-500 to-transparent relative">
+                            <i class="fa-solid fa-plane text-[10px] text-indigo-400 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></i>
+                        </div>
+                        <div class="text-[10px] text-indigo-400 mt-1">8h 20m</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold tracking-wider">LHR</div>
+                        <div class="text-[10px] text-gray-400 uppercase tracking-widest mt-1">London</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-5 relative overflow-hidden group">
+                <div class="flex justify-between items-start mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center text-indigo-400">
+                            <i class="fa-solid fa-plane"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-lg">Delta</h3>
+                            <p class="text-xs text-gray-400">Sep 12, 2024</p>
+                        </div>
+                    </div>
+                    <div class="flex text-yellow-400 text-xs gap-0.5">
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star-half-stroke"></i>
+                        <i class="fa-regular fa-star"></i>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between mt-4 px-2">
+                    <div class="text-center">
+                        <div class="text-2xl font-bold tracking-wider">JFK</div>
+                        <div class="text-[10px] text-gray-400 uppercase tracking-widest mt-1">New York</div>
+                    </div>
+                    <div class="flex-1 px-4 flex flex-col items-center">
+                        <div class="w-full h-[1px] bg-gradient-to-r from-transparent via-gray-500 to-transparent relative">
+                            <i class="fa-solid fa-plane text-[10px] text-indigo-400 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></i>
+                        </div>
+                        <div class="text-[10px] text-indigo-400 mt-1">6h 45m</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold tracking-wider">LAX</div>
+                        <div class="text-[10px] text-gray-400 uppercase tracking-widest mt-1">Los Angeles</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dynamic trips rendered here -->
+            <div id="trips-list" class="space-y-4"></div>
+        </div>
+
+        <!-- View: Analytics -->
+        <div id="view-analytics" class="hidden p-5 space-y-6">
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 gap-4">
+                <div class="glass-card p-4 rounded-xl text-center">
+                    <div class="text-gray-400 text-xs uppercase tracking-wider mb-1">Total Trips</div>
+                    <div id="analytics-total-trips" class="text-3xl font-bold text-white">0</div>
+                </div>
+                <div class="glass-card p-4 rounded-xl text-center">
+                    <div class="text-gray-400 text-xs uppercase tracking-wider mb-1">Avg Rating</div>
+                    <div class="text-3xl font-bold text-white flex items-center justify-center gap-1">
+                        <span id="analytics-avg-rating">0.0</span> <i class="fa-solid fa-star text-sm text-yellow-400"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Favorite Airline -->
+            <div class="glass-card p-5 rounded-xl flex items-center justify-between relative overflow-hidden">
+                <div class="absolute right-0 bottom-0 text-indigo-500/10 text-8xl -mb-4 -mr-4">
+                    <i class="fa-solid fa-award"></i>
+                </div>
+                <div>
+                    <div class="text-indigo-400 text-xs font-bold uppercase tracking-widest mb-1">Favorite Airline</div>
+                    <h3 id="analytics-fav-airline" class="text-2xl font-bold">—</h3>
+                    <p id="analytics-fav-count" class="text-xs text-gray-400 mt-1">0 flights logged</p>
+                </div>
+                <div class="w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-crown text-white"></i>
+                </div>
+            </div>
+
+            <!-- Chart -->
+            <div class="glass-card p-4 rounded-xl">
+                <h3 class="text-sm font-semibold mb-4 text-gray-300">Flights per Airline</h3>
+                <div id="analytics-chart" class="h-[250px] w-full"></div>
+            </div>
+        </div>
+
+        <!-- View: Stories -->
+        <div id="view-stories" class="hidden p-5 space-y-4">
+            <!-- Static design stories -->
+            <div class="glass-card p-5 rounded-2xl hover:border-indigo-500/50 transition-colors cursor-pointer">
+                <div class="flex justify-between items-start mb-2">
+                    <h3 class="text-lg font-bold line-clamp-1">Sunset over the Atlantic</h3>
+                    <span class="text-xs text-gray-400 whitespace-nowrap ml-2">Oct 24</span>
+                </div>
+                <p class="text-sm text-gray-400 leading-relaxed line-clamp-3">
+                    The flight was incredibly smooth. I managed to capture a breathtaking sunset just as we were crossing the Atlantic. The service on Emirates was top-notch as always...
+                </p>
+                <div class="mt-4 flex items-center gap-2 text-xs text-indigo-400">
+                    <span>Read more</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </div>
+            </div>
+
+            <div class="glass-card p-5 rounded-2xl hover:border-indigo-500/50 transition-colors cursor-pointer">
+                <div class="flex justify-between items-start mb-2">
+                    <h3 class="text-lg font-bold line-clamp-1">Unexpected Upgrade!</h3>
+                    <span class="text-xs text-gray-400 whitespace-nowrap ml-2">Sep 12</span>
+                </div>
+                <p class="text-sm text-gray-400 leading-relaxed line-clamp-3">
+                    I couldn't believe it when the gate agent called my name. Business class on a transcontinental flight! The lie-flat seats made all the difference...
+                </p>
+                <div class="mt-4 flex items-center gap-2 text-xs text-indigo-400">
+                    <span>Read more</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </div>
+            </div>
+
+            <!-- Dynamic stories -->
+            <div id="stories-list" class="space-y-4"></div>
+        </div>
+
+        <!-- View: Profile -->
+        <div id="view-profile" class="hidden p-5">
+            <div class="flex flex-col items-center mb-8 pt-4">
+                <div class="relative group">
+                    <div class="w-28 h-28 rounded-full p-1 bg-gradient-to-br from-indigo-500 to-purple-500">
+                        <img id="profile-avatar" class="w-full h-full rounded-full object-cover border-4 border-dark" src="https://storage.googleapis.com/uxpilot-auth.appspot.com/fad52ab15a-d3fa400f0920c62cfe7c.png" alt="professional headshot of a traveler male, dark background, cinematic lighting">
+                    </div>
+                    <button id="profile-avatar-btn" class="absolute bottom-0 right-0 w-8 h-8 bg-white text-indigo-600 rounded-full flex items-center justify-center shadow-lg">
+                        <i class="fa-solid fa-camera text-xs"></i>
+                    </button>
+                    <input id="profile-avatar-input" type="file" accept="image/*" class="hidden">
+                </div>
+                <div class="mt-4 w-full text-center">
+                    <input id="profile-name" type="text" value="Alex Traveler" class="bg-transparent text-center text-xl font-bold text-white border-b border-transparent hover:border-white/20 focus:border-indigo-500 focus:outline-none transition-colors w-2/3 mx-auto pb-1">
+                    <p class="text-sm text-gray-400 mt-1">Frequent Flyer</p>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-6 mb-6">
+                <h3 class="text-sm text-gray-400 uppercase tracking-wider mb-4 font-semibold">Travel Stats</h3>
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center border-b border-white/5 pb-3">
+                        <span class="text-gray-300">Total Distance</span>
+                        <span id="profile-distance" class="font-mono font-bold text-indigo-400">42,390 km</span>
+                    </div>
+                    <div class="flex justify-between items-center border-b border-white/5 pb-3">
+                        <span class="text-gray-300">Airports Visited</span>
+                        <span id="profile-airports" class="font-mono font-bold text-white">8</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-300">Stories Written</span>
+                        <span id="profile-stories-count" class="font-mono font-bold text-white">15</span>
+                    </div>
+                </div>
+            </div>
+
+            <button class="w-full py-4 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20 font-medium hover:bg-red-500/20 transition-colors" onclick="logoutMock()">
+                Log Out
+            </button>
+        </div>
+    </main>
+
+    <!-- Tab Bar -->
+    <nav class="absolute bottom-0 w-full glass-panel border-t border-white/10 pb-safe safe-bottom z-30">
+        <div class="flex justify-around items-center h-[80px] pb-2 md:pb-4">
+            <button onclick="switchTab('trips')" class="nav-btn active flex flex-col items-center justify-center w-16 h-full text-indigo-400 transition-colors gap-1">
+                <i class="fa-solid fa-plane-up text-xl mb-1"></i>
+                <span class="text-[10px] font-medium">Trips</span>
+            </button>
+            <button onclick="switchTab('analytics')" class="nav-btn flex flex-col items-center justify-center w-16 h-full text-gray-500 hover:text-indigo-400 transition-colors gap-1">
+                <i class="fa-solid fa-chart-pie text-xl mb-1"></i>
+                <span class="text-[10px] font-medium">Analytics</span>
+            </button>
+            <button onclick="switchTab('stories')" class="nav-btn flex flex-col items-center justify-center w-16 h-full text-gray-500 hover:text-indigo-400 transition-colors gap-1">
+                <i class="fa-solid fa-book-open text-xl mb-1"></i>
+                <span class="text-[10px] font-medium">Stories</span>
+            </button>
+            <button onclick="switchTab('profile')" class="nav-btn flex flex-col items-center justify-center w-16 h-full text-gray-500 hover:text-indigo-400 transition-colors gap-1">
+                <i class="fa-solid fa-user text-xl mb-1"></i>
+                <span class="text-[10px] font-medium">Profile</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Add Trip Modal -->
+    <div id="modal-trip" class="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex flex-col justify-end transition-opacity duration-300 modal-sheet">
+        <div class="bg-[#0f172a] rounded-t-3xl w-full h-[90%] overflow-y-auto p-6 border-t border-white/10 shadow-2xl animate-slide-up modal-sheet-inner">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="trip-modal-title" class="text-xl font-bold text-white">Log Flight</h2>
+                <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-gray-400">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="trip-form" class="space-y-5">
+                <input type="hidden" id="trip-id">
+                <div>
+                    <label class="block text-xs text-gray-400 uppercase mb-2">Airline</label>
+                    <input id="trip-airline" type="text" placeholder="e.g. British Airways" class="w-full p-4 rounded-xl input-field text-sm">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs text-gray-400 uppercase mb-2">From</label>
+                        <input id="trip-from" type="text" placeholder="Airport Code" class="w-full p-4 rounded-xl input-field text-sm font-mono uppercase">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 uppercase mb-2">To</label>
+                        <input id="trip-to" type="text" placeholder="Airport Code" class="w-full p-4 rounded-xl input-field text-sm font-mono uppercase">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs text-gray-400 uppercase mb-2">Date</label>
+                    <input id="trip-date" type="date" class="w-full p-4 rounded-xl input-field text-sm text-gray-300">
+                </div>
+
+                <div>
+                    <label class="block text-xs text-gray-400 uppercase mb-2">Rating</label>
+                    <div id="trip-rating-stars" class="flex gap-2 text-2xl text-gray-600">
+                        <i class="fa-solid fa-star hover:text-yellow-400 cursor-pointer transition-colors" data-value="1"></i>
+                        <i class="fa-solid fa-star hover:text-yellow-400 cursor-pointer transition-colors" data-value="2"></i>
+                        <i class="fa-solid fa-star hover:text-yellow-400 cursor-pointer transition-colors" data-value="3"></i>
+                        <i class="fa-solid fa-star hover:text-yellow-400 cursor-pointer transition-colors" data-value="4"></i>
+                        <i class="fa-solid fa-star hover:text-yellow-400 cursor-pointer transition-colors" data-value="5"></i>
+                    </div>
+                    <input type="hidden" id="trip-rating" value="0">
+                </div>
+
+                <div>
+                    <label class="block text-xs text-gray-400 uppercase mb-2">Impressions</label>
+                    <textarea id="trip-notes" rows="4" placeholder="How was the flight?" class="w-full p-4 rounded-xl input-field text-sm resize-none"></textarea>
+                </div>
+
+                <div class="pt-4 flex gap-3">
+                    <button type="button" onclick="closeModals()" class="flex-1 py-4 rounded-xl bg-white/5 text-gray-300 font-semibold">Cancel</button>
+                    <button type="submit" class="flex-1 py-4 rounded-xl bg-indigo-600 text-white font-semibold shadow-lg shadow-indigo-600/30">Save Trip</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Story Modal -->
+    <div id="modal-story" class="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex flex-col justify-end transition-opacity duration-300 modal-sheet">
+        <div class="bg-[#0f172a] rounded-t-3xl w-full h-[90%] overflow-y-auto p-6 border-t border-white/10 shadow-2xl animate-slide-up modal-sheet-inner">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="story-modal-title" class="text-xl font-bold text-white">Write Story</h2>
+                <button onclick="closeModals()" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-gray-400">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="story-form" class="space-y-5">
+                <input type="hidden" id="story-id">
+                <div>
+                    <label class="block text-xs text-gray-400 uppercase mb-2">Title</label>
+                    <input id="story-title" type="text" placeholder="A memorable journey..." class="w-full p-4 rounded-xl input-field text-sm font-bold">
+                </div>
+
+                <div>
+                    <label class="block text-xs text-gray-400 uppercase mb-2">Story</label>
+                    <textarea id="story-text" rows="12" placeholder="Start writing here..." class="w-full p-4 rounded-xl input-field text-sm resize-none leading-relaxed"></textarea>
+                </div>
+
+                <div class="pt-4 flex gap-3">
+                    <button type="button" onclick="closeModals()" class="flex-1 py-4 rounded-xl bg-white/5 text-gray-300 font-semibold">Cancel</button>
+                    <button type="submit" class="flex-1 py-4 rounded-xl bg-indigo-600 text-white font-semibold shadow-lg shadow-indigo-600/30">Save Story</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Story View Modal -->
+    <div id="modal-story-view" class="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex flex-col justify-end transition-opacity duration-300 modal-sheet">
+        <div class="bg-[#0f172a] rounded-t-3xl w-full h-[90%] overflow-y-auto p-6 border-t border-white/10 shadow-2xl animate-slide-up modal-sheet-inner">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="story-view-title" class="text-xl font-bold text-white">Story</h2>
+                <button onclick="closeStoryView()" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-gray-400">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p id="story-view-date" class="text-xs text-gray-400 mb-4"></p>
+            <p id="story-view-text" class="text-sm text-gray-200 leading-relaxed whitespace-pre-line"></p>
+            <div class="pt-6 flex gap-3">
+                <button id="story-view-edit" class="flex-1 py-3 rounded-xl bg-white/5 text-gray-300 font-semibold">Edit</button>
+                <button id="story-view-delete" class="flex-1 py-3 rounded-xl bg-red-600/80 text-white font-semibold">Delete</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ----------------- STATE -----------------
+    let currentTab = 'trips';
+    let trips = [];
+    let stories = [];
+    let profile = {
+        name: 'Alex Traveler',
+        avatar: 'https://storage.googleapis.com/uxpilot-auth.appspot.com/fad52ab15a-d3fa400f0920c62cfe7c.png',
+        distance: 42390,
+        airports: 8
+    };
+
+    // ----------------- STORAGE HELPERS -----------------
+    function loadState() {
+        const tripsRaw = localStorage.getItem('fj_trips');
+        const storiesRaw = localStorage.getItem('fj_stories');
+        const profileRaw = localStorage.getItem('fj_profile');
+
+        trips = tripsRaw ? JSON.parse(tripsRaw) : [];
+        stories = storiesRaw ? JSON.parse(storiesRaw) : [];
+        profile = profileRaw ? JSON.parse(profileRaw) : profile;
+    }
+
+    function saveTrips() {
+        localStorage.setItem('fj_trips', JSON.stringify(trips));
+    }
+
+    function saveStories() {
+        localStorage.setItem('fj_stories', JSON.stringify(stories));
+    }
+
+    function saveProfile() {
+        localStorage.setItem('fj_profile', JSON.stringify(profile));
+    }
+
+    // ----------------- TAB SWITCHING -----------------
+    function switchTab(tabId) {
+        currentTab = tabId;
+
+        const titles = {
+            'trips': 'Trips',
+            'analytics': 'Analytics',
+            'stories': 'Stories',
+            'profile': 'Profile'
+        };
+        document.getElementById('page-title').innerText = titles[tabId];
+
+        const addBtn = document.getElementById('add-btn');
+        if (tabId === 'trips' || tabId === 'stories') {
+            addBtn.classList.remove('hidden');
+            addBtn.classList.add('flex');
+        } else {
+            addBtn.classList.add('hidden');
+            addBtn.classList.remove('flex');
+        }
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.classList.remove('text-indigo-400', 'text-gray-500');
+            if (btn.getAttribute('onclick').includes(tabId)) {
+                btn.classList.add('text-indigo-400');
+            } else {
+                btn.classList.add('text-gray-500');
+            }
+        });
+
+        ['trips', 'analytics', 'stories', 'profile'].forEach(view => {
+            document.getElementById(`view-${view}`).classList.add('hidden');
+        });
+
+        document.getElementById(`view-${tabId}`).classList.remove('hidden');
+
+        if (tabId === 'analytics') {
+            updateAnalytics();
+        }
+        if (tabId === 'profile') {
+            renderProfile();
+        }
+    }
+
+    // ----------------- MODALS -----------------
+    function openAddModal() {
+        if (currentTab === 'trips') {
+            openTripModal();
+        } else if (currentTab === 'stories') {
+            openStoryModal();
+        }
+    }
+
+    function closeModals() {
+        document.getElementById('modal-trip').classList.add('hidden');
+        document.getElementById('modal-story').classList.add('hidden');
+    }
+
+    function closeStoryView() {
+        document.getElementById('modal-story-view').classList.add('hidden');
+    }
+
+    // ----------------- TRIPS -----------------
+    function openTripModal(tripId = null) {
+        const modal = document.getElementById('modal-trip');
+        const title = document.getElementById('trip-modal-title');
+        const idInput = document.getElementById('trip-id');
+        const airlineInput = document.getElementById('trip-airline');
+        const fromInput = document.getElementById('trip-from');
+        const toInput = document.getElementById('trip-to');
+        const dateInput = document.getElementById('trip-date');
+        const ratingInput = document.getElementById('trip-rating');
+        const notesInput = document.getElementById('trip-notes');
+
+        if (tripId) {
+            const trip = trips.find(t => t.id === tripId);
+            if (!trip) return;
+            title.textContent = 'Edit Flight';
+            idInput.value = trip.id;
+            airlineInput.value = trip.airline || '';
+            fromInput.value = trip.from || '';
+            toInput.value = trip.to || '';
+            dateInput.value = trip.date || '';
+            ratingInput.value = trip.rating || 0;
+            notesInput.value = trip.notes || '';
+        } else {
+            title.textContent = 'Log Flight';
+            idInput.value = '';
+            airlineInput.value = '';
+            fromInput.value = '';
+            toInput.value = '';
+            dateInput.value = '';
+            ratingInput.value = 0;
+            notesInput.value = '';
+        }
+
+        updateRatingStars(parseInt(ratingInput.value, 10) || 0);
+        modal.classList.remove('hidden');
+    }
+
+    function handleTripFormSubmit(e) {
+        e.preventDefault();
+        const id = document.getElementById('trip-id').value || crypto.randomUUID();
+        const airline = document.getElementById('trip-airline').value.trim();
+        const from = document.getElementById('trip-from').value.trim().toUpperCase();
+        const to = document.getElementById('trip-to').value.trim().toUpperCase();
+        const date = document.getElementById('trip-date').value;
+        const rating = parseInt(document.getElementById('trip-rating').value, 10) || 0;
+        const notes = document.getElementById('trip-notes').value.trim();
+
+        if (!airline || !from || !to) {
+            alert('Please fill Airline, From and To.');
+            return;
+        }
+
+        const existingIndex = trips.findIndex(t => t.id === id);
+        const tripObj = { id, airline, from, to, date, rating, notes };
+
+        if (existingIndex >= 0) {
+            trips[existingIndex] = tripObj;
+        } else {
+            trips.push(tripObj);
+        }
+
+        saveTrips();
+        renderTrips();
+        closeModals();
+    }
+
+    function deleteTrip(id) {
+        if (!confirm('Delete this trip?')) return;
+        trips = trips.filter(t => t.id !== id);
+        saveTrips();
+        renderTrips();
+    }
+
+    function updateRatingStars(value) {
+        const stars = document.querySelectorAll('#trip-rating-stars i');
+        stars.forEach(star => {
+            const starValue = parseInt(star.dataset.value, 10);
+            if (starValue <= value) {
+                star.classList.add('text-yellow-400');
+                star.classList.remove('text-gray-600');
+            } else {
+                star.classList.remove('text-yellow-400');
+                star.classList.add('text-gray-600');
+            }
+        });
+    }
+
+    function attachRatingStarsEvents() {
+        const stars = document.querySelectorAll('#trip-rating-stars i');
+        stars.forEach(star => {
+            star.addEventListener('click', () => {
+                const value = parseInt(star.dataset.value, 10);
+                document.getElementById('trip-rating').value = value;
+                updateRatingStars(value);
+            });
+        });
+    }
+
+    function renderTrips() {
+        const container = document.getElementById('trips-list');
+        container.innerHTML = '';
+
+        trips
+            .slice()
+            .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+            .forEach(trip => {
+                const card = document.createElement('div');
+                card.className = 'glass-card rounded-2xl p-5 relative overflow-hidden group';
+
+                const dateLabel = trip.date ? new Date(trip.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+
+                const stars = Array.from({ length: 5 }).map((_, i) => {
+                    if (trip.rating >= i + 1) {
+                        return '<i class="fa-solid fa-star"></i>';
+                    }
+                    return '<i class="fa-regular fa-star"></i>';
+                }).join('');
+
+                card.innerHTML = `
+                    <div class="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <i class="fa-solid fa-plane-departure text-6xl text-white"></i>
+                    </div>
+                    <div class="flex justify-between items-start mb-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center text-indigo-400">
+                                <i class="fa-solid fa-plane"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-lg">${trip.airline}</h3>
+                                <p class="text-xs text-gray-400">${dateLabel}</p>
+                            </div>
+                        </div>
+                        <div class="flex text-yellow-400 text-xs gap-0.5">
+                            ${stars}
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between mt-4 px-2">
+                        <div class="text-center">
+                            <div class="text-2xl font-bold tracking-wider">${trip.from || '???'}</div>
+                            <div class="text-[10px] text-gray-400 uppercase tracking-widest mt-1"></div>
+                        </div>
+                        <div class="flex-1 px-4 flex flex-col items-center">
+                            <div class="w-full h-[1px] bg-gradient-to-r from-transparent via-gray-500 to-transparent relative">
+                                <i class="fa-solid fa-plane text-[10px] text-indigo-400 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></i>
+                            </div>
+                            <div class="text-[10px] text-indigo-400 mt-1">${trip.notes ? 'Tap to view' : ''}</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-2xl font-bold tracking-wider">${trip.to || '???'}</div>
+                            <div class="text-[10px] text-gray-400 uppercase tracking-widest mt-1"></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex justify-end gap-2 text-xs">
+                        <button class="px-3 py-1 rounded-full bg-white/5 text-gray-300 hover:bg-white/10 transition-colors" data-action="edit">Edit</button>
+                        <button class="px-3 py-1 rounded-full bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 transition-colors" data-action="delete">Delete</button>
+                    </div>
+                `;
+
+                card.addEventListener('click', (e) => {
+                    const action = e.target.getAttribute('data-action');
+                    if (action === 'edit') {
+                        e.stopPropagation();
+                        openTripModal(trip.id);
+                    } else if (action === 'delete') {
+                        e.stopPropagation();
+                        deleteTrip(trip.id);
+                    } else if (trip.notes) {
+                        alert(trip.notes);
+                    }
+                });
+
+                container.appendChild(card);
+            });
+    }
+
+    // ----------------- STORIES -----------------
+    function openStoryModal(storyId = null) {
+        const modal = document.getElementById('modal-story');
+        const titleEl = document.getElementById('story-modal-title');
+        const idInput = document.getElementById('story-id');
+        const titleInput = document.getElementById('story-title');
+        const textInput = document.getElementById('story-text');
+
+        if (storyId) {
+            const s = stories.find(st => st.id === storyId);
+            if (!s) return;
+            titleEl.textContent = 'Edit Story';
+            idInput.value = s.id;
+            titleInput.value = s.title || '';
+            textInput.value = s.text || '';
+        } else {
+            titleEl.textContent = 'Write Story';
+            idInput.value = '';
+            titleInput.value = '';
+            textInput.value = '';
+        }
+
+        modal.classList.remove('hidden');
+    }
+
+    function handleStoryFormSubmit(e) {
+        e.preventDefault();
+        const id = document.getElementById('story-id').value || crypto.randomUUID();
+        const title = document.getElementById('story-title').value.trim() || 'Untitled Story';
+        const text = document.getElementById('story-text').value.trim();
+        const now = new Date();
+        const existing = stories.find(st => st.id === id);
+
+        const storyObj = {
+            id,
+            title,
+            text,
+            createdAt: existing ? existing.createdAt : now.toISOString()
+        };
+
+        if (existing) {
+            Object.assign(existing, storyObj);
+        } else {
+            stories.push(storyObj);
+        }
+
+        saveStories();
+        renderStories();
+        closeModals();
+    }
+
+    function openStoryView(id) {
+        const story = stories.find(st => st.id === id);
+        if (!story) return;
+
+        const modal = document.getElementById('modal-story-view');
+        document.getElementById('story-view-title').textContent = story.title || 'Story';
+        document.getElementById('story-view-text').textContent = story.text || '';
+        const date = story.createdAt ? new Date(story.createdAt) : new Date();
+        document.getElementById('story-view-date').textContent = date.toLocaleString();
+
+        const editBtn = document.getElementById('story-view-edit');
+        const delBtn = document.getElementById('story-view-delete');
+
+        editBtn.onclick = () => {
+            closeStoryView();
+            openStoryModal(story.id);
+        };
+        delBtn.onclick = () => {
+            if (!confirm('Delete this story?')) return;
+            stories = stories.filter(st => st.id !== story.id);
+            saveStories();
+            renderStories();
+            closeStoryView();
+        };
+
+        modal.classList.remove('hidden');
+    }
+
+    function renderStories() {
+        const container = document.getElementById('stories-list');
+        container.innerHTML = '';
+
+        stories
+            .slice()
+            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+            .forEach(story => {
+                const date = story.createdAt ? new Date(story.createdAt) : new Date();
+                const dateLabel = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+                const card = document.createElement('div');
+                card.className = 'glass-card p-5 rounded-2xl hover:border-indigo-500/50 transition-colors cursor-pointer';
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <h3 class="text-lg font-bold line-clamp-1">${story.title}</h3>
+                        <span class="text-xs text-gray-400 whitespace-nowrap ml-2">${dateLabel}</span>
+                    </div>
+                    <p class="text-sm text-gray-400 leading-relaxed line-clamp-3">
+                        ${story.text || ''}
+                    </p>
+                    <div class="mt-4 flex items-center gap-2 text-xs text-indigo-400">
+                        <span>Read more</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </div>
+                `;
+                card.addEventListener('click', () => openStoryView(story.id));
+                container.appendChild(card);
+            });
+
+        document.getElementById('profile-stories-count').textContent = String(stories.length);
+    }
+
+    // ----------------- ANALYTICS -----------------
+    function updateAnalytics() {
+        const totalTrips = trips.length;
+        document.getElementById('analytics-total-trips').textContent = totalTrips.toString();
+
+        let avg = 0;
+        if (totalTrips > 0) {
+            avg = trips.reduce((sum, t) => sum + (t.rating || 0), 0) / totalTrips;
+        }
+        document.getElementById('analytics-avg-rating').textContent = avg.toFixed(1);
+
+        const airlineCounts = {};
+        trips.forEach(t => {
+            if (!t.airline) return;
+            airlineCounts[t.airline] = (airlineCounts[t.airline] || 0) + 1;
+        });
+
+        let favAirline = '—';
+        let favCount = 0;
+        Object.entries(airlineCounts).forEach(([airline, count]) => {
+            if (count > favCount) {
+                favAirline = airline;
+                favCount = count;
+            }
+        });
+
+        document.getElementById('analytics-fav-airline').textContent = favAirline;
+        document.getElementById('analytics-fav-count').textContent = `${favCount} flights logged`;
+
+        renderChart(airlineCounts);
+    }
+
+    function renderChart(airlineCounts) {
+        const labels = Object.keys(airlineCounts || {});
+        const values = Object.values(airlineCounts || {});
+
+        const x = labels.length ? labels : ['Emirates', 'Delta', 'BA', 'Lufthansa', 'Qatar'];
+        const y = labels.length ? values : [5, 3, 2, 1, 1];
+
+        const data = [{
+            x,
+            y,
+            type: 'bar',
+            marker: {
+                color: ['#6366f1', '#4f46e5', '#4338ca', '#3730a3', '#312e81']
+            }
+        }];
+
+        const layout = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            margin: { t: 10, r: 10, b: 30, l: 30 },
+            showlegend: false,
+            xaxis: {
+                tickfont: { color: '#9ca3af', size: 10 },
+                showgrid: false
+            },
+            yaxis: {
+                tickfont: { color: '#9ca3af', size: 10 },
+                gridcolor: 'rgba(255,255,255,0.1)'
+            }
+        };
+
+        const config = { responsive: true, displayModeBar: false };
+
+        Plotly.newPlot('analytics-chart', data, layout, config);
+    }
+
+    // ----------------- PROFILE -----------------
+    function renderProfile() {
+        const nameInput = document.getElementById('profile-name');
+        const avatarImg = document.getElementById('profile-avatar');
+        nameInput.value = profile.name || 'Alex Traveler';
+        avatarImg.src = profile.avatar || 'https://storage.googleapis.com/uxpilot-auth.appspot.com/fad52ab15a-d3fa400f0920c62cfe7c.png';
+
+        document.getElementById('profile-distance').textContent = `${profile.distance.toLocaleString()} km`;
+        document.getElementById('profile-airports').textContent = String(profile.airports);
+        document.getElementById('profile-stories-count').textContent = String(stories.length);
+    }
+
+    function initProfileEvents() {
+        const nameInput = document.getElementById('profile-name');
+        nameInput.addEventListener('change', () => {
+            profile.name = nameInput.value.trim() || 'Alex Traveler';
+            saveProfile();
+        });
+
+        const avatarBtn = document.getElementById('profile-avatar-btn');
+        const avatarInput = document.getElementById('profile-avatar-input');
+        const avatarImg = document.getElementById('profile-avatar');
+
+        avatarBtn.addEventListener('click', () => avatarInput.click());
+        avatarInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                profile.avatar = ev.target.result;
+                avatarImg.src = profile.avatar;
+                saveProfile();
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function logoutMock() {
+        alert('This is a demo. Implement real auth here.');
+    }
+
+    // ----------------- INIT -----------------
+    document.addEventListener('DOMContentLoaded', () => {
+        loadState();
+        attachRatingStarsEvents();
+        renderTrips();
+        renderStories();
+        renderProfile();
+        switchTab('trips');
+
+        document.getElementById('trip-form').addEventListener('submit', handleTripFormSubmit);
+        document.getElementById('story-form').addEventListener('submit', handleStoryFormSubmit);
+
+        initProfileEvents();
+    });
+</script>
+</body>
+</html>
