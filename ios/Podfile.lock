@@ -1,12 +1,12 @@
 PODS:
-  - appsflyer_sdk (6.17.8):
-    - appsflyer_sdk/Core (= 6.17.8)
-  - appsflyer_sdk/Core (6.17.8):
-    - AppsFlyerFramework (= 6.17.8)
+  - appsflyer_sdk (6.17.9):
+    - appsflyer_sdk/Core (= 6.17.9)
+  - appsflyer_sdk/Core (6.17.9):
+    - AppsFlyerFramework (= 6.17.9)
     - Flutter
-  - AppsFlyerFramework (6.17.8):
-    - AppsFlyerFramework/Main (= 6.17.8)
-  - AppsFlyerFramework/Main (6.17.8)
+  - AppsFlyerFramework (6.17.9):
+    - AppsFlyerFramework/Main (= 6.17.9)
+  - AppsFlyerFramework/Main (6.17.9)
   - connectivity_plus (0.0.1):
     - Flutter
   - device_info_plus (0.0.1):
@@ -142,8 +142,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/url_launcher_ios/ios"
 
 SPEC CHECKSUMS:
-  appsflyer_sdk: 8e77c7f47570e4596545b9fa16eb9114676c71e3
-  AppsFlyerFramework: 63577b60d6b9fcdab60135289979e7d1c9ec79b9
+  appsflyer_sdk: 58b4cfc8c529730d0324899f3c5cd195959ee1a3
+  AppsFlyerFramework: 4f9a8237d40e9093941aef760cd77d606238aedd
   connectivity_plus: 2a701ffec2c0ae28a48cf7540e279787e77c447d
   device_info_plus: 97af1d7e84681a90d0693e63169a5d50e0839a0d
   Firebase: d99ac19b909cd2c548339c2241ecd0d1599ab02e

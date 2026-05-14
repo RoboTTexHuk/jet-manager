@@ -35,11 +35,7 @@ class _CasinoHelpLiteState extends State<CasinoHelpLite> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          elevation: 0,
 
-        ),
         body: SafeArea(
           child: Stack(
             children: [
